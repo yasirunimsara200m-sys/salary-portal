@@ -2,8 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Self Service Portal - Pay Advice Calculator</title>
+    <!-- PWA & Mobile App Support (iOS, Android, Desktop) -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#1e3a8a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Pay Advice">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
     <!-- Load Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Load Inter & Arial/Helvetica for authentic pay advice typography -->
@@ -151,6 +161,16 @@
                     </svg>
                     <span id="toggleControlsText" class="hidden sm:inline">Hide Calculator</span>
                 </button>
+                <button type="button" id="installAppBtn" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors" title="Install App on Phone">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+                    </svg>
+                    <span class="hidden sm:inline">Install App</span>
+                </button>
+                <span id="offlineBadge" class="hidden inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    Offline
+                </span>
             </div>
 
             <!-- Centered Title -->
@@ -191,6 +211,18 @@
 
     <!-- Main Workspace -->
     <main class="max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7 flex-grow space-y-6">
+
+        <!-- iOS Add to Home Screen Tip Banner (Shown only on iPhone/iPad Safari when not installed) -->
+        <div id="iosInstallBanner" class="hidden no-print bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
+            <div class="flex items-center gap-2.5 text-xs text-blue-900">
+                <span class="w-7 h-7 rounded-lg bg-[#0b3b8c] text-white flex items-center justify-center shrink-0 font-bold">📱</span>
+                <div>
+                    <p class="font-bold">Install as iPhone App (Offline Ready)</p>
+                    <p class="text-[11px] text-blue-700">Tap the <strong>Share</strong> icon in Safari, then choose <strong>"Add to Home Screen"</strong>.</p>
+                </div>
+            </div>
+            <button type="button" id="dismissIosBanner" class="text-blue-600 hover:text-blue-900 text-xs font-bold px-2 py-1 rounded-md hover:bg-blue-100 shrink-0">✕</button>
+        </div>
 
         <!-- Interactive Salary Input Panel (Hidden when printing) -->
         <section id="calculatorPanel" class="no-print bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden">
@@ -838,12 +870,66 @@
                 }
             }
 
+            // Persist & Restore calculator inputs for offline app experience
+            const STORAGE_NAME_KEY = 'payAdvice_empName';
+            const STORAGE_INPUTS_KEY = 'payAdvice_inputs';
+
+            function saveInputsToStorage() {
+                try {
+                    const data = {
+                        basic: basicSalaryInput.value,
+                        divisor: dayDivisorInput.value,
+                        phOt: phOtDaysInput.value,
+                        edp: edpDaysInput.value,
+                        mercantile: mercantileDaysInput.value,
+                        leave: leaveDaysInput.value,
+                        half: halfDaysInput.value,
+                        stamp: stampDutyInput.value,
+                        fx: exchangeRateInput.value,
+                        month: inputMonth.value
+                    };
+                    localStorage.setItem(STORAGE_INPUTS_KEY, JSON.stringify(data));
+                } catch (_) {}
+            }
+
+            function restoreInputsFromStorage() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_INPUTS_KEY);
+                    if (!raw) return;
+                    const data = JSON.parse(raw);
+                    if (data.basic !== undefined) basicSalaryInput.value = data.basic;
+                    if (data.divisor !== undefined) dayDivisorInput.value = data.divisor;
+                    if (data.phOt !== undefined) phOtDaysInput.value = data.phOt;
+                    if (data.edp !== undefined) edpDaysInput.value = data.edp;
+                    if (data.mercantile !== undefined) mercantileDaysInput.value = data.mercantile;
+                    if (data.leave !== undefined) leaveDaysInput.value = data.leave;
+                    if (data.half !== undefined) halfDaysInput.value = data.half;
+                    if (data.stamp !== undefined) stampDutyInput.value = data.stamp;
+                    if (data.fx !== undefined) exchangeRateInput.value = data.fx;
+                    if (data.month !== undefined) inputMonth.value = data.month;
+                } catch (_) {}
+            }
+
+            restoreInputsFromStorage();
+
+            // Check if user already logged in previously
+            let savedName = '';
+            try {
+                savedName = localStorage.getItem(STORAGE_NAME_KEY) || '';
+            } catch (_) {}
+            if (savedName) {
+                applyEmployeeName(savedName);
+                loginScreen.classList.add('hidden');
+            }
+
             // Initial Splash Timer
             setTimeout(() => {
                 initialSplash.classList.add('opacity-0', 'pointer-events-none');
                 setTimeout(() => {
                     initialSplash.classList.add('hidden');
-                    loginNameInput.focus();
+                    if (!savedName) {
+                        loginNameInput.focus();
+                    }
                 }, 500);
             }, 800);
 
@@ -862,6 +948,7 @@
 
                 // Simulate brief authenticating/loading delay
                 setTimeout(() => {
+                    try { localStorage.setItem(STORAGE_NAME_KEY, enteredName); } catch (_) {}
                     applyEmployeeName(enteredName);
                     updatePayAdvice();
 
@@ -878,6 +965,7 @@
 
             // Logout / Switch User Button
             logoutBtn.addEventListener('click', () => {
+                try { localStorage.removeItem(STORAGE_NAME_KEY); } catch (_) {}
                 loginScreen.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
                 loginNameInput.value = '';
                 loginNameInput.focus();
@@ -890,13 +978,17 @@
                 stampDutyInput, exchangeRateInput,
                 inputMonth, inputEmpName
             ];
-            allInputs.forEach(el => el.addEventListener('input', updatePayAdvice));
+            allInputs.forEach(el => el.addEventListener('input', () => {
+                updatePayAdvice();
+                saveInputsToStorage();
+            }));
 
             // Divisor quick preset buttons
             divisorBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     dayDivisorInput.value = btn.getAttribute('data-divisor');
                     updatePayAdvice();
+                    saveInputsToStorage();
                 });
             });
 
@@ -913,6 +1005,7 @@
                         input.value = current + step;
                     }
                     updatePayAdvice();
+                    saveInputsToStorage();
                 });
             });
 
@@ -939,6 +1032,7 @@
                 stampDutyInput.value = '0.08';
                 exchangeRateInput.value = '0.00';
                 updatePayAdvice();
+                saveInputsToStorage();
                 showToast('Reset to Pay Advice defaults');
             });
 
@@ -984,6 +1078,75 @@
 
             // Initial render
             updatePayAdvice();
+
+            // PWA: Service Worker Registration for Offline Support
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js').catch(() => {});
+                });
+            }
+
+            // PWA: Online / Offline Status Indicator
+            const offlineBadge = document.getElementById('offlineBadge');
+            function updateOnlineStatus() {
+                if (!offlineBadge) return;
+                if (navigator.onLine) {
+                    offlineBadge.classList.add('hidden');
+                } else {
+                    offlineBadge.classList.remove('hidden');
+                }
+            }
+            window.addEventListener('online', updateOnlineStatus);
+            window.addEventListener('offline', updateOnlineStatus);
+            updateOnlineStatus();
+
+            // PWA: Android / Desktop Install Prompt
+            let deferredInstallPrompt = null;
+            const installAppBtn = document.getElementById('installAppBtn');
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                if (installAppBtn) {
+                    installAppBtn.classList.remove('hidden');
+                }
+            });
+
+            if (installAppBtn) {
+                installAppBtn.addEventListener('click', async () => {
+                    if (!deferredInstallPrompt) return;
+                    deferredInstallPrompt.prompt();
+                    const choice = await deferredInstallPrompt.userChoice;
+                    if (choice && choice.outcome === 'accepted') {
+                        installAppBtn.classList.add('hidden');
+                        showToast('App installed! Works offline anytime.');
+                    }
+                    deferredInstallPrompt = null;
+                });
+            }
+
+            window.addEventListener('appinstalled', () => {
+                if (installAppBtn) installAppBtn.classList.add('hidden');
+                deferredInstallPrompt = null;
+            });
+
+            // PWA: iOS Safari Add to Home Screen Tip Banner
+            const iosInstallBanner = document.getElementById('iosInstallBanner');
+            const dismissIosBanner = document.getElementById('dismissIosBanner');
+            const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            let iosDismissed = false;
+            try { iosDismissed = localStorage.getItem('payAdvice_iosDismissed') === '1'; } catch (_) {}
+
+            if (isIos && !isStandalone && !iosDismissed && iosInstallBanner) {
+                iosInstallBanner.classList.remove('hidden');
+            }
+            if (dismissIosBanner && iosInstallBanner) {
+                dismissIosBanner.addEventListener('click', () => {
+                    iosInstallBanner.classList.add('hidden');
+                    try { localStorage.setItem('payAdvice_iosDismissed', '1'); } catch (_) {}
+                });
+            }
         });
     </script>
 </body>
