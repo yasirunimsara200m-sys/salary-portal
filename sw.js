@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pay-advice-v1';
+const CACHE_NAME = 'pay-advice-v2';
 
 const CORE_ASSETS = [
   './',
